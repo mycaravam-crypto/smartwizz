@@ -1,0 +1,3 @@
+declare function build(columns: string[], key: string): { column: string; enabled: boolean }[]
+const fields = build(['id', 'status'], 'id')
+if (!fields.some(f => f.enabled && f.column === 'id')) throw new Error('Missing match')

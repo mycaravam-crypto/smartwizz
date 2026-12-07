@@ -59,6 +59,46 @@ class ScoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             score(self.key, report, self.expected, {"a": "B01"}, tolerance=1)
 
+    def test_semantic_scoring_separates_wrong_file_and_exact_location(self):
+        wrong = self.finding("a", 1)
+        wrong["filePath"] = "unrelated.cs"
+        report = {"findings": [wrong, self.finding("b", 2)]}
+        verdicts = {"a": "B01", "b": "B02"}
+        result = score(self.key, report, self.expected, verdicts, semantic_only=True)
+        self.assertEqual(1.0, result["verified"]["recall"])
+        self.assertEqual(0.5, result["verified"]["attribution"]["exactLineRecall"])
+        self.assertEqual(1, result["verified"]["attribution"]["wrongFile"])
+        with self.assertRaises(ValueError):
+            score(self.key, report, self.expected, verdicts)
+
+    def test_semantic_scoring_distinguishes_nearby_and_outside_tolerance(self):
+        report = {"findings": [self.finding("a", 2), self.finding("b", 9)]}
+        result = score(self.key, report, self.expected, {"a": "B01", "b": "B02"},
+                       tolerance=1, semantic_only=True)
+        attribution = result["verified"]["attribution"]
+        self.assertEqual(0, attribution["exactLineMatches"])
+        self.assertEqual(1, attribution["withinToleranceMatches"])
+        self.assertEqual(1, attribution["outsideToleranceSameFile"])
+        self.assertEqual(1.0, result["verified"]["recall"])
+
+    def test_semantic_scoring_requires_complete_unique_verdicts(self):
+        report = {"findings": [self.finding("a", 1), self.finding("b", 2)]}
+        for verdicts in (None, {"a": "B01"}, {"a": "B01", "b": "B01"},
+                         {"a": "B01", "b": "unknown"}):
+            with self.assertRaises(ValueError):
+                score(self.key, report, self.expected, verdicts, semantic_only=True)
+        with self.assertRaises(ValueError):
+            score(self.key, report, self.expected, tolerance=-1)
+
+    def test_duplicate_fingerprints_cannot_be_adjudicated_independently(self):
+        report = {"findings": [self.finding("a", 1), self.finding("a", 2)]}
+        with self.assertRaises(ValueError):
+            score(self.key, report, self.expected, {"a": None}, semantic_only=True)
+
+    def test_boolean_is_not_a_source_line(self):
+        report = {"findings": [self.finding("a", True)]}
+        self.assertEqual(0, score(self.key, report, self.expected)["matched"])
+
     def test_missing_or_duplicate_ground_truth_anchor_is_rejected(self):
         self.fixture.write_text("first issue\nfirst issue\n", encoding="utf-8")
         with self.assertRaises(ValueError):

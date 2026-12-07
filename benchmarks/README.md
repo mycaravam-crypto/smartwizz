@@ -12,6 +12,12 @@ This benchmark evaluates **LLM review findings**, not whether a compiler or anal
 
 The ground truth should **not** be included in the defective PR. Only seed cases/actual source edits are sent to the LLM; reviewers must not receive the answer key. Keep the benchmark PR open and **never merge it**. It has intentional flaws and may cause CI failure if quality gates include the fixture.
 
+## Semantic and attribution scoring (#32)
+
+For a fully adjudicated report, append `--semantic-only --line-tolerance 2` to the scoring command above. In this explicit mode, the human adjudicator may identify a seeded defect even when the finding points to an incorrect file or line. Map unrelated or duplicate findings to null; only map a finding when its description establishes the actual seeded defect. The verified precision/recall/F1 then measure semantic detection; the separate attribution object reports exact-line recall, within-tolerance recall, wrong-file count and same-file findings outside tolerance. The denominator for both location recall metrics is all seeded defects. Without this option, existing location-constrained verified scoring is unchanged. Use identical tolerance and adjudication criteria for baseline and candidate. This option does not change production finding validation.
+
+Offline scorer tests: `python3 -m unittest discover -s benchmarks -p test_score.py`.
+
 ## Current stabilization baseline
 
 Before extending storage, lifecycle or language-specific analysis, compare the current main revision and the candidate with the same pinned fixture, provider/model, ruleset hash, context, temperature, confidence threshold and pass size. Run at least three fresh reviews per revision with local history/cache disabled (`--stateless` for local checks; no checkpoint reuse for PR mode). Keep the independent answer key and adjudication outside the reviewed diff. Do not publish findings during benchmarks.
@@ -36,3 +42,19 @@ The corpus samples representative objective violations but does not exhaust ever
 ## Ground truth
 
 The versioned `ground-truth.json` identifies each planted defect, standard section and expected location. Its `anchor` is an exact substring of the added line; matching tolerates line shifts while requiring a same-line anchor. It must be kept out of the benchmark diff and must not be included in model prompts.
+
+## Local concurrency matrix (#39)
+
+Build the trusted reviewer revision locally using the SDK in global.json. Prepare a separate trusted synthetic Git checkout with pinned base/head commits, at least eight independent review batches (adjust maxCharsPerRequest without skipping individual files), and the independent ground truth outside the reviewed diff. The current single-file corpus alone cannot establish concurrency benefit. Use a strict JSON copy of the local example configuration (remove comments and trailing commas), a loopback model endpoint, a single model without fallbacks, and an absolute or config-relative ruleset path.
+
+```bash
+python3 benchmarks/run_local.py --dll /path/to/SmartWizz.dll --revision REVIEWER_SHA --repo /path/to/fixture-repo --base BASE_SHA --head HEAD_SHA --config /path/to/local.json --out /path/to/new-results --ground-truth benchmarks/ground-truth.json --fixture /path/to/RuleViolations.cs
+```
+
+The runner performs three repeats at 1/2/4/8 by default, rotates the starting level, writes JSON reports, location-candidate scores and summary.json with process wall time, review time, logical-call time, attempts, tokens, rejection counts and medians. A first invalid or failed run stops the matrix; partial medians are not a completed comparison. Eight general passes are required (standards-only passes do not count as independent batches). Actual simultaneous server execution is not proven by this count. Only completed, comparable matrices should be compared. Keep model/server version, hardware, context, sampling, ruleset and fixture fixed; provider-side caching may still affect timing. The current scorer supports one labeled source file; additional workload files need manual adjudication and the candidate scores are not verified multi-file recall. Review every finding using the independent answer key and score.py before drawing quality conclusions. Do not treat skipped files, missing telemetry or failed runs as zero findings.
+
+No publish or checkpoint flags, no Actions dispatch, and no application history/cache. Loopback-only is intentional; a local proxy can still forward requests, so verify that the server is locally hosted and free before running. Use only synthetic source. Reports may contain source excerpts and model output; keep them private, outside Git, and apply local ACLs (directory modes are not Windows ACLs). The runner suppresses raw console output and records error types rather than credentials. Reviewer SHA is operator-attested; DLL hash identifies the exact artifact but not all dependencies.
+
+Offline tests: `python3 -m unittest discover -s benchmarks -p test_run_local.py`.
+
+Integration correction: use canonical camelCase configuration keys without duplicates. The runner verifies the labeled source against the pinned head and removes inherited HTTP proxy environment settings. Verify the trusted local server does not redirect or forward requests to remote services. The synthetic checkout must not contain the answer key in its reviewed diff.

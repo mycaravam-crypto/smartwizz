@@ -17,10 +17,14 @@ def locations(key, fixture):
 
 
 def near(expected_line, line, tolerance):
-    return isinstance(line, int) and abs(expected_line - line) <= tolerance
+    return type(line) is int and abs(expected_line - line) <= tolerance
 
 
-def score(key, report, expected, adjudication=None, tolerance=0):
+def score(key, report, expected, adjudication=None, tolerance=0, semantic_only=False):
+    if tolerance < 0:
+        raise ValueError("Line tolerance must be non-negative")
+    if semantic_only and adjudication is None:
+        raise ValueError("Semantic scoring requires complete manual adjudication")
     defects = key["defects"]
     findings = report.get("findings", [])
     if not isinstance(findings, list):
@@ -59,18 +63,34 @@ def score(key, report, expected, adjudication=None, tolerance=0):
     }
     if adjudication is not None:
         # Explicitly classify every finding by fingerprint: defect ID or null (false positive).
-        if set(adjudication) != {f["fingerprint"] for f in findings}:
+        fingerprints = [f["fingerprint"] for f in findings]
+        if len(set(fingerprints)) != len(fingerprints):
+            raise ValueError("Duplicate finding fingerprints prevent independent adjudication")
+        if set(adjudication) != set(fingerprints):
             raise ValueError("Adjudication must contain exactly one verdict per distinct finding fingerprint")
         known_ids = {d["id"] for d in defects}
         approved = set()
+        exact = set()
+        nearby = set()
+        wrong_file = 0
+        wrong_line = 0
         for finding in findings:
             defect_id = adjudication[finding["fingerprint"]]
             if defect_id is None:
                 continue
             if defect_id not in known_ids or defect_id in approved:
                 raise ValueError(f"Invalid or duplicate verified defect ID: {defect_id}")
-            if (finding.get("filePath", "").replace("\\", "/").removeprefix("./") != source
-                    or not near(expected[defect_id], finding.get("startLine"), tolerance)):
+            same_file = finding.get("filePath", "").replace("\\", "/").removeprefix("./") == source
+            line = finding.get("startLine")
+            if same_file and near(expected[defect_id], line, 0):
+                exact.add(defect_id)
+            if same_file and near(expected[defect_id], line, tolerance):
+                nearby.add(defect_id)
+            elif not same_file:
+                wrong_file += 1
+            else:
+                wrong_line += 1
+            if not semantic_only and defect_id not in nearby:
                 raise ValueError(f"Verified defect ID {defect_id} does not match location")
             approved.add(defect_id)
         tp = len(approved)
@@ -80,6 +100,14 @@ def score(key, report, expected, adjudication=None, tolerance=0):
         result["verified"] = {"truePositive": tp, "falsePositive": n - tp,
             "falseNegative": total - tp, "precision": round(p, 4),
             "recall": round(r, 4), "f1": round(f, 4), "matchedIds": sorted(approved)}
+        if semantic_only:
+            result["verified"]["mode"] = "semantic"
+            result["verified"]["attribution"] = {
+                "exactLineMatches": len(exact), "withinToleranceMatches": len(nearby),
+                "exactLineRecall": round(len(exact) / total, 4) if total else 0.0,
+                "withinToleranceRecall": round(len(nearby) / total, 4) if total else 0.0,
+                "wrongFile": wrong_file, "outsideToleranceSameFile": wrong_line,
+                "lineTolerance": tolerance}
     return result
 
 
@@ -92,7 +120,13 @@ def main():
                         help="Optional JSON object of fingerprint -> defect ID or null; one report only")
     parser.add_argument("--line-tolerance", type=int, default=0,
                         help="Accept findings up to this many lines from the seeded defect (default 0: exact line)")
+    parser.add_argument("--semantic-only", action="store_true",
+                        help="Allow manually verified semantic matches at wrong locations; report attribution separately")
     args = parser.parse_args()
+    if args.semantic_only and not args.adjudication:
+        parser.error("--semantic-only requires --adjudication")
+    if args.line_tolerance < 0:
+        parser.error("--line-tolerance must be non-negative")
     if args.adjudication and len(args.reports) != 1:
         parser.error("--adjudication requires exactly one report")
 
@@ -105,7 +139,7 @@ def main():
     scores = {}
     for report_path in args.reports:
         report = json.loads(report_path.read_text(encoding="utf-8"))
-        scores[str(report_path)] = score(key, report, expected, verdicts, args.line_tolerance)
+        scores[str(report_path)] = score(key, report, expected, verdicts, args.line_tolerance, args.semantic_only)
     if len(scores) > 1:
         first = next(iter(scores.values()))
         last = list(scores.values())[-1]
