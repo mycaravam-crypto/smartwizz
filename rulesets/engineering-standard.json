@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "Production Engineering Standard",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "fileGroups": {
     "code": [
       "*.cs",
@@ -298,7 +298,8 @@
         "@code"
       ],
       "triggers": [
-        "(?i)serializ|\\bjson\\b|\\bxml\\b|\\byaml\\b|schema|\\bdto\\b|Parse\\(|TryParse|JsonProperty|@dataclass|BaseModel|zod|\\benum\\b|record\\s+\\w+|(Request|Response|Payload|Message)\\b"
+        "(?i)serializ|\\bjson\\b|\\bxml\\b|\\byaml\\b|schema|\\bdto\\b|Parse\\(|TryParse|JsonProperty|@dataclass|BaseModel|zod|\\benum\\b|record\\s+\\w+|(Request|Response|Payload|Message)\\b",
+        "\\b(?:GetProperty|TryGetProperty)\\s*\\("
       ],
       "check": "For data exchanged with external systems, use an explicit typed schema. Check identifiers, paths, ranges, enum values, and cross-field rules; handle missing fields, unknown fields, malformed payloads, and unsupported versions on purpose. Never silently replace an invalid value with a default.",
       "bad": "int port = int.TryParse(raw, out int p) ? p : 8080;",
