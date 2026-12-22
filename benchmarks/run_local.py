@@ -29,12 +29,15 @@ def git_sha(repo, ref):
 
 
 def local_endpoint(endpoint):
-    url = urlsplit(endpoint)
-    if url.scheme not in ("http", "https") or url.username or url.password or url.query or url.fragment:
-        return False
-    if url.hostname == "localhost":
-        return True
     try:
+        url = urlsplit(endpoint)
+        if (url.scheme not in ("http", "https") or not url.hostname
+                or url.username or url.password or url.query or url.fragment):
+            return False
+        if url.port is not None and not 1 <= url.port <= 65535:
+            return False
+        if url.hostname == "localhost":
+            return True
         return ipaddress.ip_address(url.hostname).is_loopback
     except ValueError:
         return False
