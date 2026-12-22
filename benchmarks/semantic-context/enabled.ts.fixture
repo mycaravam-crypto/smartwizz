@@ -1,0 +1,8 @@
+function build(columns: string[], key: string) {
+  const fields = columns.map(column => ({ column, enabled: false }))
+  const match = fields.find(f => f.column === key)
+  if (match) match.enabled = true
+  return fields
+}
+const fields = build(['id', 'status'], 'id')
+if (!fields.some(f => f.enabled && f.column === 'id')) throw new Error('Missing match')
