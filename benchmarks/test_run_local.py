@@ -18,7 +18,8 @@ class RunnerTests(unittest.TestCase):
         for endpoint in ("http://localhost:11434/v1", "http://127.0.0.1:8000", "http://[::1]:8000"):
             self.assertTrue(local_endpoint(endpoint))
         for endpoint in ("https://api.example.com/v1", "http://localhost.example.com",
-                         "http://user:secret@localhost", "http://localhost/?key=secret"):
+                         "http://user:secret@localhost", "http://localhost/?key=secret",
+                         "http://localhost:invalid", "http://localhost:70000", "http:///v1"):
             self.assertFalse(local_endpoint(endpoint))
 
     def test_counts_batches_not_passes_and_retries(self):
