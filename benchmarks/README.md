@@ -12,6 +12,12 @@ This benchmark evaluates **LLM review findings**, not whether a compiler or anal
 
 The ground truth should **not** be included in the defective PR. Only seed cases/actual source edits are sent to the LLM; reviewers must not receive the answer key. Keep the benchmark PR open and **never merge it**. It has intentional flaws and may cause CI failure if quality gates include the fixture.
 
+## Semantic and attribution scoring (#32)
+
+For a fully adjudicated report, append `--semantic-only --line-tolerance 2` to the scoring command above. In this explicit mode, the human adjudicator may identify a seeded defect even when the finding points to an incorrect file or line. Map unrelated or duplicate findings to null; only map a finding when its description establishes the actual seeded defect. The verified precision/recall/F1 then measure semantic detection; the separate attribution object reports exact-line recall, within-tolerance recall, wrong-file count and same-file findings outside tolerance. The denominator for both location recall metrics is all seeded defects. Without this option, existing location-constrained verified scoring is unchanged. Use identical tolerance and adjudication criteria for baseline and candidate. This option does not change production finding validation.
+
+Offline scorer tests: `python3 -m unittest discover -s benchmarks -p test_score.py`.
+
 ## Current stabilization baseline
 
 Before extending storage, lifecycle or language-specific analysis, compare the current main revision and the candidate with the same pinned fixture, provider/model, ruleset hash, context, temperature, confidence threshold and pass size. Run at least three fresh reviews per revision with local history/cache disabled (`--stateless` for local checks; no checkpoint reuse for PR mode). Keep the independent answer key and adjudication outside the reviewed diff. Do not publish findings during benchmarks.
